@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>HelpNow</title>
+<style>
+:root{--ink:#10201c;--bg:#f2f5f4;--teal:#0b6e69;--red:#d62839}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,sans-serif;text-align:center;padding:20px}
+.ring{width:190px;height:190px;border-radius:50%;border:10px solid var(--teal);display:grid;place-items:center;font-size:2.4rem;
+animation:breathe 3.2s ease-in-out infinite}.ring.alert{border-color:var(--red)}
+@keyframes breathe{50%{transform:scale(1.07)}}@media(prefers-reduced-motion:reduce){.ring{animation:none}}
+#msg{font-size:1.5rem;font-weight:600;margin:28px 0 6px;max-width:520px}#heard{min-height:1.5em;opacity:.7}
+.steps{display:flex;gap:8px;margin:18px 0;flex-wrap:wrap;justify-content:center}.steps span{padding:6px 12px;border-radius:20px;border:2px solid var(--ink);opacity:.35}
+.steps span.on{opacity:1;background:var(--ink);color:#fff}.call a{display:inline-block;margin:6px;padding:12px 20px;border-radius:10px;
+background:var(--red);color:#fff;text-decoration:none;font-weight:700}select{font:inherit;padding:6px;margin-top:14px}small{opacity:.7}input{font:inherit;padding:6px;margin:4px;width:200px}#understood{font-weight:600;color:#0b6e69;min-height:1.5em}
+</style></head><body>
+<div class="ring" id="ring">&#127908;</div>
+<div id="msg">Starting...</div><div id="heard"></div><div id="understood"></div>
+<div class="steps" id="steps"><span>Heard</span><span>Location shared</span><span>Alert sent</span><span>Accepted</span></div>
+<div class="call"><a href="tel:112">112</a><a href="tel:108">108</a><a href="tel:181">181</a></div>
+<select id="lang"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option>
+<option value="ta-IN">Tamil</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option></select>
+<details id="prof"><summary>Emergency profile (one-time setup)</summary>
+<input id="pn" placeholder="Your name"> <input id="pb" placeholder="Blood group"> <input id="pc" placeholder="Emergency contact phone"></details>
+<small>False or prank alerts are an offence. They are logged and may be reported to the police.</small><br>
+<small id="note"></small>
+<p id="nav"><a href="/demo">Demo view: user and responder together</a> &middot; <a href="/responder">Responder only</a></p>
+<script src="/static/wispr.js"></script>
+<script>
+const $=i=>document.getElementById(i),SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const WAKE=['help me','madad','bachao','sahayam','udavi','sahaya','मदद','बचाओ','సహాయం','உதவி','ಸಹಾಯ','സഹായം'];
+const CANCEL=['cancel','रद्द','రద్దు','ரத்து','ರದ್ದು','റദ്ദാക്കുക'];
+const SCRIPT=[[/[\u0C00-\u0C7F]/,'te-IN'],[/[\u0900-\u097F]/,'hi-IN'],[/[\u0B80-\u0BFF]/,'ta-IN'],[/[\u0C80-\u0CFF]/,'kn-IN'],[/[\u0D00-\u0D7F]/,'ml-IN']];
+const TXT={ // listening, alerting, accepted, unclear
+ 'en-IN':['I am listening. What happened?','Alerting help now. Say cancel if this is a mistake.','Help accepted:','Sorry, please say it again slowly.'],
+ 'hi-IN':['मैं सुन रहा हूँ। क्या हुआ?','मदद बुला रहा हूँ। गलती हो तो रद्द बोलें।','मदद मिल गई:','माफ़ कीजिए, धीरे से दोबारा बोलें।'],
+ 'te-IN':['నేను వింటున్నాను. ఏమైంది?','సహాయం పిలుస్తున్నాను. పొరపాటైతే రద్దు అనండి.','సహాయం అంగీకరించింది:','క్షమించండి, నెమ్మదిగా మళ్ళీ చెప్పండి.'],
+ 'ta-IN':['நான் கேட்கிறேன். என்ன நடந்தது?','உதவியை அழைக்கிறேன். தவறு என்றால் ரத்து என்று சொல்லுங்கள்.','உதவி ஏற்கப்பட்டது:','மன்னிக்கவும், மெதுவாக மீண்டும் சொல்லுங்கள்.'],
+ 'kn-IN':['ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ. ಏನಾಯಿತು?','ಸಹಾಯ ಕರೆಯುತ್ತಿದ್ದೇನೆ. ತಪ್ಪಾಗಿದ್ದರೆ ರದ್ದು ಎನ್ನಿ.','ಸಹಾಯ ಒಪ್ಪಿದೆ:','ಕ್ಷಮಿಸಿ, ನಿಧಾನವಾಗಿ ಮತ್ತೆ ಹೇಳಿ.'],
+ 'ml-IN':['ഞാൻ കേൾക്കുന്നു. എന്താണ് സംഭവിച്ചത്?','സഹായം വിളിക്കുന്നു. തെറ്റാണെങ്കിൽ റദ്ദാക്കുക എന്ന് പറയുക.','സഹായം സ്വീകരിച്ചു:','ക്ഷമിക്കണം, പതുക്കെ വീണ്ടും പറയുക.']};
+const DEV=localStorage.getItem('dev')||(localStorage.dev=Math.random().toString(36).slice(2));
+['pn','pb','pc'].forEach(i=>{$(i).value=localStorage.getItem(i)||'';$(i).oninput=()=>localStorage.setItem(i,$(i).value)});
+let rec,mode='wake',lang='en-IN',timer,pending=null,tries=0,speaking=false;
+const TT={};
+async function T(i){const base=(TXT[lang]||TXT['en-IN'])[i];if(TXT[lang]||lang.startsWith('en'))return base;
+ const k=lang+i;if(!TT[k])TT[k]=(await post('/api/translate',{text:TXT['en-IN'][i],lang:lang.split('-')[0]})).text;return TT[k]}
+const step=n=>[...$('steps').children].forEach((s,i)=>s.classList.toggle('on',i<=n));
+function say(t){$('msg').textContent=t;return new Promise(r=>{speaking=true;const u=new SpeechSynthesisUtterance(t);u.lang=lang;
+ u.onend=u.onerror=()=>{speaking=false;r()};speechSynthesis.cancel();speechSynthesis.speak(u)})}
+function detect(t){for(const[re,l]of SCRIPT)if(re.test(t)){lang=l;$('lang').value=l;rec&&(rec.lang=l);return}}
+function start(){
+ if(!SR){$('msg').textContent='Speech recognition is not supported. Open this page in Chrome.';return}
+ rec=new SR();rec.lang=lang;rec.continuous=true;rec.interimResults=false;
+ rec.onresult=e=>{if(speaking)return;const r=e.results[e.results.length-1][0];handle(r.transcript.trim().toLowerCase(),r.confidence)};
+ rec.onend=()=>{try{rec.lang=lang;rec.start()}catch(e){}};
+ rec.onerror=e=>{if(e.error==='not-allowed')$('msg').textContent='Allow the microphone to use HelpNow.'};
+ rec.start();idle();
+}
+function idle(){mode='wake';$('ring').className='ring';$('msg').textContent='Listening... say "Help me"';$('heard').textContent='';step(-1);$('understood').textContent=''}
+async function handle(t,conf){
+ $('heard').textContent=t;detect(t);
+ if(mode==='wake'&&WAKE.some(w=>t.includes(w))){mode='busy';await say(await T(0));mode='report';tries=0;
+  timer=setTimeout(()=>submit('',true),8000)}   // silence after wake phrase still alerts
+ else if(mode==='report'){clearTimeout(timer);
+  if(conf<0.4&&tries++<2){await say(await T(3));timer=setTimeout(()=>submit('',true),8000);return}
+  submit(t)}
+ else if(mode==='cancel'&&CANCEL.some(w=>t.includes(w))){clearTimeout(pending);await say('Cancelled.');idle()}
+}
+function where(){return new Promise(r=>navigator.geolocation?navigator.geolocation.getCurrentPosition(
+ p=>r({lat:p.coords.latitude,lng:p.coords.longitude}),()=>r({}),{timeout:4000}):r({}))}
+async function post(u,b){return(await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json()}
+async function submit(text,silent){
+ mode='busy';$('ring').className='ring alert';step(0);
+ const c=await post('/api/classify',{text}),pos=await where();step(1);$('understood').textContent='Understood: '+c.type+' - '+c.need;
+ const body={...c,...pos,text,lang,device:DEV,profile:{name:$('pn').value,blood:$('pb').value,contact:$('pc').value}};
+ if(c.urgency==='normal'&&!silent){   // 5 second spoken cancel window for normal cases
+  mode='cancel';await say(await T(1));await new Promise(r=>pending=setTimeout(r,5000));if(mode!=='cancel')return}
+ else await say(await T(1));
+ mode='busy';const a=await post('/api/alert',body);
+ if(a.blocked){await say(a.message);return idle()}step(2);
+ $('msg').textContent=a.targets.map(t=>t.name).join(', ');poll(a.id);
+}
+async function poll(id){
+ for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,3000));
+  const a=await(await fetch('/api/alert/'+id)).json();
+  if(a.status==='accepted'){step(3);await say((await T(2))+' '+a.accepted_by);break}
+  if(a.status==='escalated'){$('msg').textContent='Calling 112 control room...';location.href='tel:112';break}}
+ setTimeout(idle,6000);
+}
+if(self!==top)$('nav').remove();
+$('lang').onchange=e=>{lang=e.target.value;if(rec){rec.lang=lang;try{rec.stop()}catch(x){}}};
+fetch('/api/status').then(r=>r.json()).then(s=>{
+ $('note').textContent=(s.wispr_key_set?'Voice by Wispr Flow. ':'Wispr key not set: using browser voice. ')+(s.ai_key_set?'':'AI key not set: basic mode.');
+ if(s.wispr_key_set)WISPR.start((t,dl)=>{if(dl)lang=dl+'-IN';handle(t,1)}).then(idle).catch(()=>start());else start()});
+</script></body></html>

@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>HelpNow responder</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;background:#f2f5f4;color:#10201c;margin:auto;padding:20px;max-width:720px}
+h1{font-size:1.4rem}.card{background:#fff;border:2px solid #10201c;border-radius:10px;padding:14px;margin:12px 0}
+.card.critical{border-color:#d62839}.tag{font-weight:700}a{color:#0b6e69}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:2px solid #10201c;background:#fff;margin:4px 6px 0 0}button.bad{border-color:#d62839;color:#d62839}
+</style></head><body>
+<p><a href="/">&larr; Back to HelpNow</a> &middot; <a href="/demo">Demo view</a></p>
+<h1>Responder dashboard</h1>
+<p>Responders accept automatically in this prototype. After help arrives, mark each alert genuine or false.</p>
+<div id="list"><p>No alerts yet.</p></div>
+<script>
+async function load(){
+  const r=await (await fetch('/api/alerts')).json(), p=a=>a.profile||{};
+  document.getElementById('list').innerHTML=r.length?r.map(a=>`
+  <div class="card ${a.urgency}"><span class="tag">${a.urgency.toUpperCase()}</span> ${a.type} &middot; ${a.status}
+  <p>"${a.text||'(no words heard, audio only)'}"<br>Need: ${a.need}</p>
+  ${p(a).name||p(a).blood||p(a).contact?`<p>Patient: ${p(a).name||'-'} &middot; Blood group: ${p(a).blood||'-'} &middot; Contact: ${p(a).contact||'-'}</p>`:''}
+  <a href="${a.map}" target="_blank">Live location</a>
+  ${a.accepted_by?`<p><b>Accepted automatically by ${a.accepted_by}</b></p>`:''}
+  ${a.review?`<p>Marked <b>${a.review}</b>. ${a.action||''}</p>`
+   :`<button onclick="rate('${a.id}','genuine')">Genuine</button><button class="bad" onclick="rate('${a.id}','false')">False alarm</button>`}</div>`).join(''):'<p>No alerts yet.</p>';
+}
+async function rate(id,result){
+  await fetch(`/api/alert/${id}/review`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result})});load();
+}
+load();setInterval(load,2000);
+</script></body></html>

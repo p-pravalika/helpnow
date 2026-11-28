@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>HelpNow demo</title>
+<style>
+body{margin:0;display:flex;height:100vh;background:#f2f5f4;font:16px system-ui,sans-serif}
+.pane{flex:1;display:flex;flex-direction:column;border-right:3px solid #10201c}.pane:last-child{border:0}
+h2{margin:0;padding:8px 14px;background:#10201c;color:#fff;font-size:1rem}iframe{flex:1;border:0;width:100%}
+@media(max-width:800px){body{flex-direction:column}.pane{border:0}}
+</style></head><body>
+<div class="pane"><h2>User (speaks)</h2><iframe src="/" allow="microphone; geolocation"></iframe></div>
+<div class="pane"><h2>Responder (hospital / police)</h2><iframe src="/responder"></iframe></div>
+</body></html>
