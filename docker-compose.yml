@@ -3,9 +3,8 @@ services:
     build: .
     ports:
       - "5000:5000"
-      - "5443:5443"
     environment:
-      # Optional. The app works fully without a key (rule-based mode).
+      # Optional. The app works fully without any key (basic mode).
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - WISPR_API_KEY=${WISPR_API_KEY:-}
       - AUTO_ACCEPT_SECONDS=${AUTO_ACCEPT_SECONDS:-4}
